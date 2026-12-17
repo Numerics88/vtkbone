@@ -3,6 +3,7 @@ find_package (Python3
     QUIET REQUIRED)
 
 set (Tests
+  TestRADReader.py
   TestImageConnectivityMap.py
   TestImageConnectivityFilter.py
   TestTensorOfInertia.py
