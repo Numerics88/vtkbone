@@ -1,42 +1,136 @@
-# This workflow builds and publishes the conda package to the Numerics88 channel
-# using the openalea/action-build-publish-anaconda action.
+# Build vtkbone and publish release packages to the Numerics88 channel.
 name: Conda Build And Publish
 
 on:
-    release:
-        types: [published]
-    workflow_dispatch:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Source branch, tag, or commit (defaults to the selected workflow ref)'
+        type: string
+      publish:
+        description: 'Upload packages to Anaconda after building and testing'
+        type: boolean
+        default: false
+      runner:
+        description: 'Runner to build on'
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, macos-15-intel, macos-26, windows-2022]
+      python_version:
+        description: 'Python version to build for'
+        type: choice
+        default: all
+        options: [all, '3.9', '3.10', '3.11', '3.12']
+
+permissions:
+  contents: read
 
 jobs:
-    build-and-publish:
-        name: Conda deployment
-        runs-on: ${{ matrix.os }}
-        strategy:
-          matrix:
-            # OS types: Windows x64, macOS 13 (last intel based runner), macOS latest (Apple silicon), and Ubuntu x64
-            # ------------------------------------------------------
-            os: ["ubuntu-latest", "macos-13", "macos-latest", "windows-latest"]
-            python-minor-version: [9, 10, 11, 12]
+  build-and-publish:
+    name: Conda (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash -el {0}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux x64, Intel macOS, Apple silicon, and Windows x64.
+        os: ${{ fromJSON(inputs.runner && inputs.runner != 'all' && format('["{0}"]', inputs.runner) || '["ubuntu-24.04", "macos-15-intel", "macos-26", "windows-2022"]') }}
+        python: ${{ fromJSON(inputs.python_version && inputs.python_version != 'all' && format('["{0}"]', inputs.python_version) || '["3.9", "3.10", "3.11", "3.12"]') }}
 
-        steps:
-          - name: Checkout repo
-            uses: actions/checkout@v4
-            with:
-              ref: master
-              fetch-depth: 0
-            
-          - name: Build and publish
-            uses: openalea/action-build-publish-anaconda@v0.1.5
-            with:
-              conda: conda-recipe/vtkbone
-              mamba: false
-              python: ${{ matrix.python-minor-version }}
-              numpy: '22'
-              channels: Numerics88, conda-forge, defaults
-              token: ${{ secrets.ANACONDA_TOKEN }}
-              publish: true
-              label: main
+    steps:
+      - name: Check out packaging recipe
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: packaging
+          persist-credentials: false
 
-          
-          
-            
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          # For release events, github.sha is the commit of the release tag.
+          ref: ${{ inputs.source_ref || github.sha }}
+          path: build-source
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Conda
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          activate-environment: ''
+          auto-activate: true
+          channels: Numerics88, conda-forge
+          channel-priority: strict
+          conda-solver: libmamba
+          conda-remove-defaults: 'true'
+
+      - name: Install build tools
+        run: conda install --name base --yes conda-build anaconda-client
+
+      - name: Stage packaging recipe
+        run: |
+          # The recipe's relative source path points to the selected checkout.
+          rm -rf build-source/conda-recipe/vtkbone
+          mkdir -p build-source/conda-recipe
+          cp -R packaging/conda-recipe/vtkbone build-source/conda-recipe/
+
+      - name: Build and test package on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          BUILD_PYTHON: ${{ matrix.python }}
+        run: |
+          $gitDirectory = Split-Path -Parent (Get-Command git.exe -CommandType Application).Source
+          $condaRoot = $env:CONDA
+          # Leave room for Conda's MSVC activation and keep MSYS tools off PATH.
+          $env:Path = @(
+            $condaRoot
+            "$condaRoot\Scripts"
+            "$condaRoot\Library\bin"
+            "$condaRoot\condabin"
+            "$env:SystemRoot\System32"
+            $env:SystemRoot
+            $gitDirectory
+          ) -join ';'
+          $buildArgs = @(
+            'build', 'build-source\conda-recipe\vtkbone'
+            '--croot', (Join-Path $env:RUNNER_TEMP 'cb')
+            '--python', $env:BUILD_PYTHON
+            '--no-anaconda-upload'
+            '--output-folder', (Join-Path $env:RUNNER_TEMP 'conda-output')
+          )
+          & "$condaRoot\Scripts\conda.exe" @buildArgs
+          exit $LASTEXITCODE
+
+      - name: Build and test package
+        if: runner.os != 'Windows'
+        env:
+          BUILD_PYTHON: ${{ matrix.python }}
+        run: |
+          conda build build-source/conda-recipe/vtkbone \
+            --python "$BUILD_PYTHON" \
+            --no-anaconda-upload \
+            --output-folder "$RUNNER_TEMP/conda-output"
+
+      - name: Upload packages
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        working-directory: ${{ runner.temp }}
+        env:
+          ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_TOKEN }}
+        run: |
+          if [[ -z "$ANACONDA_API_TOKEN" ]]; then
+            echo 'Set the ANACONDA_TOKEN secret to a token with Anaconda.org api:read and api:write access.'
+            exit 1
+          fi
+          shopt -s nullglob
+          packages=(conda-output/*/*.conda conda-output/*/*.tar.bz2)
+          if [[ ${#packages[@]} -eq 0 ]]; then
+            echo 'No Conda packages were produced.'
+            exit 1
+          fi
+          anaconda upload --user Numerics88 --label main --skip-existing --no-progress "${packages[@]}"
