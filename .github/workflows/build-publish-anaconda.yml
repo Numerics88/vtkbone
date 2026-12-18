@@ -9,13 +9,17 @@ on:
       source_ref:
         description: 'Source branch, tag, or commit (defaults to the selected workflow ref)'
         type: string
+      publish:
+        description: 'Upload packages to Anaconda after building and testing'
+        type: boolean
+        default: false
       runner:
-        description: 'Runner to verify'
+        description: 'Runner to build on'
         type: choice
         default: all
         options: [all, ubuntu-24.04, macos-15-intel, macos-26, windows-2022]
       python_version:
-        description: 'Python version to verify'
+        description: 'Python version to build for'
         type: choice
         default: all
         options: [all, '3.9', '3.10', '3.11', '3.12']
@@ -113,8 +117,8 @@ jobs:
             --no-anaconda-upload \
             --output-folder "$RUNNER_TEMP/conda-output"
 
-      - name: Upload release package
-        if: github.event_name == 'release'
+      - name: Upload packages
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish)
         working-directory: ${{ runner.temp }}
         env:
           ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_TOKEN }}
