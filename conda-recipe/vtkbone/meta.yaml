@@ -30,7 +30,7 @@ requirements:
     - vtk >=9.3.1
     - vtk-base >=9.3.1
     - pqctio
-    - aimio
+    - aimio >=2.1.0
     - n88util
     - libnetcdf
     - tbb-devel
@@ -42,7 +42,7 @@ requirements:
     - vtk
     - {{ pin_compatible('vtk-base', max_pin='x.x.x') }}
     - pqctio
-    - aimio
+    - aimio >=2.1.0
     - n88util
 
 test:

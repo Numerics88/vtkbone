@@ -51,6 +51,7 @@ set (VTKBONE_WRAPPED_SRCS
     vtkboneNodeSetsByGeometry.cxx
     vtkboneOrientationFilter.cxx
     vtkbonepQCTReader.cxx
+    vtkboneRADReader.cxx
     vtkboneReorderDataArray.cxx
     vtkboneSelectionUtilities.cxx
     vtkboneSelectVisiblePoints.cxx
@@ -123,6 +124,7 @@ set (VTKBONE_DISTRIBUTED_HDRS
     vtkboneNodeSetsByGeometry.h
     vtkboneOrientationFilter.h
     vtkbonepQCTReader.h
+    vtkboneRADReader.h
     vtkbonePrettyReports.h
     vtkboneReorderDataArray.h
     vtkboneSelectionUtilities.h
