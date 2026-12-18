@@ -36,10 +36,9 @@ if errorlevel 1 exit /b 1
 cmake --build build --target install --parallel %CPU_COUNT%
 if errorlevel 1 exit /b 1
 
-:: VTK's wrapper install path is relative to the library prefix.
-move "%LIBRARY_BIN%\Lib\site-packages\vtkbone" "%SP_DIR%\vtkbone"
+:: Relocate VTK's wrapper and update its installed CMake export.
+"%PYTHON%" "%RECIPE_DIR%\relocate_python.py"
 if errorlevel 1 exit /b 1
-if not exist "%SP_DIR%\vtkbone\*.pyd" exit /b 1
 
 ctest --test-dir build --output-on-failure --no-tests=error
 if errorlevel 1 exit /b 1
