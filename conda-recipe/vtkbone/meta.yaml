@@ -3,40 +3,56 @@ package:
   version: {{ GIT_DESCRIBE_TAG | lower | replace("v","") }}
 
 source:
-  path: ./../../
+  path: ../..
 
 build:
   number: 0
   string: "py{{ CONDA_PY }}"
+  # These dependencies are used by the build-time test suite.
+  ignore_run_exports_from:
+    - gtest
+    - numpy
 
 # Refer to https://github.com/Numerics88/faimsuperbuild for requirements
 requirements:
   build:
-    - {{ compiler('c') }} # [not win]
-    - {{ compiler('cxx') }} # [not win]
-    - cmake >=3.12
+    - {{ compiler('c') }}
+    - {{ compiler('cxx') }}
+    - cmake >=3.20
     - ninja
+  host:
     - gtest
-    - boost =1.85.0
+    - libboost-devel =1.85.0
     - python {{ python }}
-    - numpy >=1.24.3,<=1.26.4
-    - vtk =9.3.1
+    # The build's Python tests use names exported by numpy.core in NumPy 1.
+    - numpy <2
+    # VTK's CMake targets also reference libraries from the full vtk package.
+    - vtk >=9.3.1
+    - vtk-base >=9.3.1
     - pqctio
     - aimio
     - n88util
+    - libnetcdf
     - tbb-devel
-    - eigen # [win]
-    - expat # [win]
+    - eigen  # [win]
+    - expat  # [win]
+    - hdf5  # [win]
   run:
     - python {{ python }}
-    - vtk =9.3.1
-    - numpy >=1.24.3,<=1.26.4
+    - vtk
+    - {{ pin_compatible('vtk-base', max_pin='x.x.x') }}
     - pqctio
     - aimio
     - n88util
-  test:
-    imports:
-      - vtkbone
+
+test:
+  imports:
+    - vtk
+    - vtkbone
+  source_files:
+    - Testing/Python/TestLinearIsotropicMaterial.py
+  commands:
+    - python Testing/Python/TestLinearIsotropicMaterial.py -v
 
 about:
   home: https://github.com/Numerics88/vtkbone
