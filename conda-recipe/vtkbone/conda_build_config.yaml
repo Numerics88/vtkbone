@@ -6,6 +6,10 @@ cxx_compiler:
   - gxx                        # [linux]
   - clangxx                    # [osx]
   - vs2022                     # [win]
+c_stdlib:
+  - sysroot                    # [linux]
+c_stdlib_version:
+  - "2.17"                     # [linux]
 channels:
   - Numerics88
   - conda-forge
